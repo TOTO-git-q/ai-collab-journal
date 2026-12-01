@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Collab Journal Public Submission v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "submission_id",
+    "active_months_count",
+    "active_days_bucket",
+    "human_turns_bucket",
+    "time_bands_pct",
+    "weekend_share_pct",
+    "median_prompt_chars_bucket",
+    "subagent_share_pct",
+    "token_tier",
+    "tools",
+    "model_families",
+    "intent_mix_pct",
+    "wait_buckets_pct",
+    "correction_followup"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "submission_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{8,16}$"
+    },
+    "active_months_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 240
+    },
+    "active_days_bucket": {
+      "type": "string",
+      "enum": ["1-7", "8-30", "31-90", "91-180", "181-365", "365+"]
+    },
+    "human_turns_bucket": {
+      "type": "string",
+      "enum": ["<50", "50-200", "200-1k", "1k-5k", "5k-20k", "20k+"]
+    },
+    "time_bands_pct": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "morning_06_11",
+        "afternoon_12_17",
+        "evening_18_22",
+        "late_night_23_05"
+      ],
+      "properties": {
+        "morning_06_11": { "type": "number", "minimum": 0, "maximum": 100 },
+        "afternoon_12_17": { "type": "number", "minimum": 0, "maximum": 100 },
+        "evening_18_22": { "type": "number", "minimum": 0, "maximum": 100 },
+        "late_night_23_05": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "weekend_share_pct": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "median_prompt_chars_bucket": {
+      "type": ["string", "null"],
+      "enum": ["<15", "15-40", "40-100", "100-300", "300+", null]
+    },
+    "subagent_share_pct": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "token_tier": {
+      "type": "string",
+      "enum": ["unavailable", "<10M", "10M-100M", "100M-1B", "1B-10B", "10B-100B", "100B+"]
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,23}$",
+        "enum": [
+          "claude_code",
+          "codex",
+          "antigravity",
+          "cursor",
+          "opencode",
+          "aider",
+          "gemini_cli",
+          "windsurf",
+          "cline",
+          "copilot",
+          "custom"
+        ]
+      }
+    },
+    "model_families": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "claude",
+          "openai-gpt",
+          "gemini",
+          "deepseek",
+          "qwen",
+          "llama",
+          "mistral",
+          "other"
+        ]
+      }
+    },
+    "intent_mix_pct": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "direct_task",
+        "discuss_plan",
+        "review_fix",
+        "inspect_check",
+        "nudge_continue",
+        "approval",
+        "other"
+      ],
+      "properties": {
+        "direct_task": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "discuss_plan": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "review_fix": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "inspect_check": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "nudge_continue": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "approval": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "other": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+      }
+    },
+    "wait_buckets_pct": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["lt_10m", "m10_30", "m30_60", "ge_60m"],
+      "properties": {
+        "lt_10m": { "type": "number", "minimum": 0, "maximum": 100 },
+        "m10_30": { "type": "number", "minimum": 0, "maximum": 100 },
+        "m30_60": { "type": "number", "minimum": 0, "maximum": 100 },
+        "ge_60m": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "correction_followup": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["eligible_bucket", "non_rework_next_turn_pct"],
+      "properties": {
+        "eligible_bucket": {
+          "type": "string",
+          "enum": ["<5", "5-20", "20-100", "100-500", "500+"]
+        },
+        "non_rework_next_turn_pct": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,79 @@
+name: Validate Submission PR
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out trusted base branch for validator and schema
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Inspect complete diff and validate submission bytes safely
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
+          FETCH_SHA="$HEAD_SHA"
+          MERGE_BASE="$(git merge-base HEAD "$FETCH_SHA")"
+
+          mapfile -t DIFF_LINES < <(git diff --name-status --no-renames "$MERGE_BASE..$FETCH_SHA")
+          if [ "${#DIFF_LINES[@]}" -eq 0 ]; then
+            echo "Empty diff."
+            exit 1
+          fi
+
+          SUBMISSION_ONLY=true
+          for line in "${DIFF_LINES[@]}"; do
+            path="$(echo "$line" | awk '{print $2}')"
+            if [[ "$path" != submissions/* ]]; then
+              SUBMISSION_ONLY=false
+              break
+            fi
+          done
+
+          if [ "$SUBMISSION_ONLY" = true ]; then
+            if [ "${#DIFF_LINES[@]}" -ne 1 ]; then
+              echo "FAIL: Data submission PRs may add exactly 1 file under submissions/."
+              printf '  %s\n' "${DIFF_LINES[@]}"
+              exit 1
+            fi
+            status="$(echo "${DIFF_LINES[0]}" | awk '{print $1}')"
+            filepath="$(echo "${DIFF_LINES[0]}" | awk '{print $2}')"
+            if [ "$status" != "A" ]; then
+              echo "FAIL: Only newly added submissions are allowed (got status '$status' on '$filepath')."
+              exit 1
+            fi
+            if [[ ! "$filepath" =~ ^submissions/[a-f0-9]{8,16}\.json$ ]]; then
+              echo "FAIL: Submission path '$filepath' must match ^submissions/[a-f0-9]{8,16}\.json$."
+              exit 1
+            fi
+
+            mkdir -p /tmp/pr_check
+            base_name="$(basename "$filepath")"
+            git show "$FETCH_SHA:$filepath" > "/tmp/pr_check/$base_name"
+            python scripts/verify_privacy.py --check-filename "/tmp/pr_check/$base_name"
+          else
+            echo "Non-submission files modified; running trusted base unit tests on PR code requires maintainer review."
+            python -m unittest discover -s tests -v
+            shopt -s nullglob
+            files=(submissions/*.json)
+            if [ "${#files[@]}" -gt 0 ]; then
+              python scripts/verify_privacy.py --check-filename "${files[@]}"
+            fi
+          fi

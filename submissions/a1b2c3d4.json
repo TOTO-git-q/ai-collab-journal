@@ -1,0 +1,47 @@
+{
+  "schema_version": "2.0.0",
+  "submission_id": "a1b2c3d4",
+  "active_months_count": 8,
+  "active_days_bucket": "91-180",
+  "human_turns_bucket": "5k-20k",
+  "time_bands_pct": {
+    "morning_06_11": 11.9,
+    "afternoon_12_17": 38.4,
+    "evening_18_22": 24.9,
+    "late_night_23_05": 24.8
+  },
+  "weekend_share_pct": 26.3,
+  "median_prompt_chars_bucket": "15-40",
+  "subagent_share_pct": 73.3,
+  "token_tier": "100B+",
+  "tools": [
+    "antigravity",
+    "claude_code",
+    "codex"
+  ],
+  "model_families": [
+    "claude",
+    "deepseek",
+    "gemini",
+    "openai-gpt"
+  ],
+  "intent_mix_pct": {
+    "direct_task": 35.3,
+    "discuss_plan": 22.6,
+    "review_fix": 6.7,
+    "inspect_check": 4.5,
+    "nudge_continue": 12.0,
+    "approval": 1.6,
+    "other": 17.3
+  },
+  "wait_buckets_pct": {
+    "lt_10m": 35.9,
+    "m10_30": 28.0,
+    "m30_60": 16.1,
+    "ge_60m": 20.0
+  },
+  "correction_followup": {
+    "eligible_bucket": "100-500",
+    "non_rework_next_turn_pct": 90.1
+  }
+}

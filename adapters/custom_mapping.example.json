@@ -1,0 +1,18 @@
+{
+  "tool_slug": "dsh",
+  "display_name": "DSH Custom Harness",
+  "format": "jsonl",
+  "paths": [
+    "~/my_dsh_logs/*.jsonl"
+  ],
+  "ts_path": "timestamp",
+  "role_path": "role",
+  "text_path": "content",
+  "human_roles": ["user", "human"],
+  "assistant_roles": ["assistant", "model"],
+  "session_path": "session_id",
+  "model_path": "model",
+  "tokens_total_path": null,
+  "tokens_cache_read_path": null,
+  "is_subagent_path": null
+}
