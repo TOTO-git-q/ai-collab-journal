@@ -35,9 +35,9 @@ python scripts/run.py --sources auto
 
 ### 接入自定义工具（以 `dsh` 为例）
 
-1. 先用带防注入隔离的结构窥视器查看字段类型（只输出字段骨架与占位符，不回显任何正文或自定义 Key 名）：
+1. 先用结构窥视器查看字段名与类型骨架（只输出字段结构，不回显任何消息正文或数值内容）：
    ```bash
-   python scripts/peek_schema.py --file "~/my_dsh_logs/session.jsonl" --write-local-map out/peek_keymap.local.json
+   python scripts/peek_schema.py --file "~/my_dsh_logs/session.jsonl"
    ```
 2. 照着 `adapters/custom_mapping.example.json` 写一份 `adapters/local_dsh.json`（已在 `.gitignore` 中），然后运行：
    ```bash
@@ -51,7 +51,7 @@ python scripts/run.py --sources auto
 - 本机运行只会在**内存中**扫描你勾选的日志来计算频率、词频和区间，不会把原始对话写入输出或上传网络。
 - 如果你想把匿名统计提交到 `submissions/`，请先在本地预览并核验：
   ```bash
-  python scripts/verify_privacy.py --check-local-user out/public_submission.json
+  python scripts/verify_privacy.py out/public_submission.json
   ```
 - 请注意：**在 GitHub 上发起公开 Pull Request 会将该 JSON 文件与你的 GitHub 账号关联**。PR CI 会严格拒绝重复 JSON Key、`NaN`、路径/邮箱/URL、未收录的字段或任何修改 `submissions/` 以外文件的改动。
 

@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import sys
 from datetime import tzinfo
 from pathlib import Path
 from typing import Any
@@ -53,7 +54,8 @@ def _read_thread_sources(codex_root: Path) -> dict[str, dict[str, Any]]:
                         meta[tid] = rec
             finally:
                 conn.close()
-        except Exception:
+        except Exception as exc:
+            print(f"WARNING: failed to read {db_path.name}: {exc}", file=sys.stderr)
             continue
     return meta
 
@@ -159,7 +161,7 @@ def scan_codex(
                         subagent_threads.add(tid)
                     else:
                         # Unknown provenance stays None per COL-01
-                        is_auto_thread = None if not source else None
+                        is_auto_thread = None
                     if payload.get("model"):
                         cur_model = sanitize_local_model_name(str(payload.get("model")))
                     continue
@@ -219,7 +221,7 @@ def scan_codex(
                                 tool="codex",
                                 ts=dt,
                                 role="assistant",
-                                text=str(payload.get("message") or ""),
+                                text="",
                                 session_id=f"codex:{thread_id}",
                                 model=cur_model,
                                 is_automated=is_auto_thread,
@@ -272,7 +274,7 @@ def scan_codex(
                                     tool="codex",
                                     ts=dt,
                                     role="assistant",
-                                    text=text,
+                                    text="",
                                     session_id=f"codex:{thread_id}",
                                     model=cur_model,
                                     is_automated=is_auto_thread,

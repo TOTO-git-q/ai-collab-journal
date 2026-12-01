@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import glob
 import json
+import sys
 from datetime import tzinfo
 from pathlib import Path
 from typing import Any
@@ -133,7 +134,7 @@ def scan_declarative_mapping(
                 else:
                     diag.skipped_invalid += 1
             elif fmt == "json_sessions":
-                loaded = json.loads(fp.read_text(encoding="utf-8"))
+                loaded = json.loads(fp.read_text(encoding="utf-8", errors="replace"))
                 items_key = cfg.get("messages_path") or "messages"
                 sessions = loaded if isinstance(loaded, list) else [loaded]
                 for sess in sessions:
@@ -145,7 +146,7 @@ def scan_declarative_mapping(
                         for msg in msgs:
                             if isinstance(msg, dict):
                                 copy_msg = dict(msg)
-                                if session_path and _get_dot(copy_msg, session_path) is None and sid_outer:
+                                if sid_outer is not None and (not session_path or _get_dot(copy_msg, session_path) is None):
                                     copy_msg["_fallback_sid"] = sid_outer
                                 rows.append(copy_msg)
             elif fmt == "csv":
@@ -154,7 +155,8 @@ def scan_declarative_mapping(
             else:
                 diag.skipped_unsupported += 1
                 continue
-        except Exception:
+        except Exception as exc:
+            print(f"WARNING: failed to read {fp.name} as {fmt}: {exc}", file=sys.stderr)
             diag.skipped_invalid += 1
             continue
 
@@ -178,7 +180,9 @@ def scan_declarative_mapping(
                 diag.skipped_unsupported += 1
                 continue
 
-            raw_sid = _get_dot(row, session_path) if session_path else row.get("_fallback_sid")
+            raw_sid = _get_dot(row, session_path) if session_path else None
+            if raw_sid is None:
+                raw_sid = row.get("_fallback_sid")
             if raw_sid is not None:
                 diag.has_session_ids = True
             sess_id = f"{tool_slug}:{raw_sid}" if raw_sid is not None else None
@@ -207,7 +211,7 @@ def scan_declarative_mapping(
                     tool=tool_slug,
                     ts=dt,
                     role=role,
-                    text=text,
+                    text=text if role == "human" else "",
                     session_id=sess_id,
                     model=model,
                     tokens_total=tok_total,

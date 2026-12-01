@@ -86,7 +86,8 @@ def _export_png_via_playwright(html_path: Path, png_path: Path, browser_exe: str
             png_bytes = base64.b64decode(data_url.split(",", 1)[1])
             png_path.write_bytes(png_bytes)
             return png_path.is_file() and png_path.stat().st_size > 1024
-    except Exception:
+    except Exception as exc:
+        print(f"WARNING: Playwright PNG export failed ({type(exc).__name__}): {exc}", file=sys.stderr)
         return False
     return False
 
@@ -112,7 +113,9 @@ def _export_png_via_browser_cli(html_path: Path, png_path: Path, browser_exe: st
             if proc.returncode == 0 and tmp_png.is_file() and tmp_png.stat().st_size > 1024:
                 shutil.copy2(tmp_png, png_path)
                 return True
-        except Exception:
+            print(f"WARNING: headless browser PNG export exited with code {proc.returncode}", file=sys.stderr)
+        except Exception as exc:
+            print(f"WARNING: headless browser PNG export failed ({type(exc).__name__}): {exc}", file=sys.stderr)
             return False
     return False
 

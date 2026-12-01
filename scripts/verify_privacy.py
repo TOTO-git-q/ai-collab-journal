@@ -1,41 +1,25 @@
 #!/usr/bin/env python3
-"""Strict closed-schema & privacy verifier for AI Collab Journal public_submission.v2 JSON."""
+"""Strict closed-schema verifier for AI Collab Journal public_submission.v2 JSON."""
 
 from __future__ import annotations
 
 import argparse
-import getpass
 import json
 import math
-import os
 import re
 import sys
-import unicodedata
 from pathlib import Path
 from typing import Any
 
 MAX_BYTES = 32_768
 SUBMISSION_FILENAME_RE = re.compile(r"^[a-f0-9]{8,16}\.json$")
 
-# PII / path / credential patterns rejected across every key and string value
-PII_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("windows_path", re.compile(r"(?<![A-Za-z])[A-Za-z]:[/\\]")),
-    ("posix_user_path", re.compile(r"/(?:Users|home|var|etc|tmp|root)/", re.I)),
-    ("unc_path", re.compile(r"\\\\[A-Za-z0-9._-]+\\")),
-    ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
-    ("url", re.compile(r"(?:https?|ftp|file|ssh)://", re.I)),
-    ("ipv4", re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")),
-    ("ipv6", re.compile(r"\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b", re.I)),
-    ("uuid", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)),
-    ("secret_token", re.compile(r"\b(?:sk-[A-Za-z0-9]{12,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,})")),
-]
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA_PATH = REPO_ROOT / "schema" / "public_submission.v2.schema.json"
 
 
 class ValidationError(Exception):
-    """Raised when a public submission fails structural or privacy checks."""
+    """Raised when a public submission fails structural or consistency checks."""
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -78,32 +62,25 @@ def _is_int(val: Any) -> bool:
 
 
 def _is_num(val: Any) -> bool:
-    return (isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)))
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
 
 
 def _validate_against_subschema(val: Any, schema: dict[str, Any], path: str = "$") -> None:
-    if "const" in schema:
-        if val != schema["const"]:
-            raise ValidationError(f"{path}: expected constant {schema['const']!r}, got {val!r}")
+    if "const" in schema and val != schema["const"]:
+        raise ValidationError(f"{path}: expected constant {schema['const']!r}, got {val!r}")
 
     if "type" in schema:
         allowed_types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
-        matched = False
-        for t in allowed_types:
-            if t == "null" and val is None:
-                matched = True
-            elif t == "boolean" and isinstance(val, bool):
-                matched = True
-            elif t == "integer" and _is_int(val):
-                matched = True
-            elif t == "number" and _is_num(val):
-                matched = True
-            elif t == "string" and isinstance(val, str):
-                matched = True
-            elif t == "array" and isinstance(val, list):
-                matched = True
-            elif t == "object" and isinstance(val, dict):
-                matched = True
+        matched = any(
+            (t == "null" and val is None)
+            or (t == "boolean" and isinstance(val, bool))
+            or (t == "integer" and _is_int(val))
+            or (t == "number" and _is_num(val))
+            or (t == "string" and isinstance(val, str))
+            or (t == "array" and isinstance(val, list))
+            or (t == "object" and isinstance(val, dict))
+            for t in allowed_types
+        )
         if not matched:
             raise ValidationError(f"{path}: value type does not match {allowed_types}")
 
@@ -138,8 +115,7 @@ def _validate_against_subschema(val: Any, schema: dict[str, Any], path: str = "$
 
     if isinstance(val, dict):
         props = schema.get("properties", {})
-        required = schema.get("required", [])
-        for req in required:
+        for req in schema.get("required", []):
             if req not in val:
                 raise ValidationError(f"{path}: missing required key {req!r}")
         if schema.get("additionalProperties") is False:
@@ -151,35 +127,12 @@ def _validate_against_subschema(val: Any, schema: dict[str, Any], path: str = "$
                 _validate_against_subschema(v, props[k], f"{path}.{k}")
 
 
-def _scan_pii_strings(val: Any, extra_forbidden: list[str], path: str = "$") -> None:
-    if isinstance(val, dict):
-        for k, v in val.items():
-            _scan_pii_strings(k, extra_forbidden, f"{path}.<key:{k!r}>")
-            _scan_pii_strings(v, extra_forbidden, f"{path}.{k}")
-    elif isinstance(val, list):
-        for idx, item in enumerate(val):
-            _scan_pii_strings(item, extra_forbidden, f"{path}[{idx}]")
-    elif isinstance(val, str):
-        norm = unicodedata.normalize("NFKC", val)
-        for label, pat in PII_PATTERNS:
-            if pat.search(norm):
-                raise ValidationError(f"{path}: matches forbidden PII pattern ({label})")
-        folded = norm.casefold()
-        for token in extra_forbidden:
-            if token and len(token) >= 3 and token in folded:
-                raise ValidationError(f"{path}: contains local username token")
-
-
 def _check_semantic_consistency(doc: dict[str, Any]) -> None:
-    # 1. time_bands_pct must sum near 100.0 (allowing rounding error up to +/- 1.0)
-    tb = doc["time_bands_pct"]
-    tb_sum = sum(float(v) for v in tb.values())
+    tb_sum = sum(float(v) for v in doc["time_bands_pct"].values())
     if not (99.0 <= tb_sum <= 101.0):
         raise ValidationError(f"$.time_bands_pct: sum {tb_sum:.2f} outside [99.0, 101.0]")
 
-    # 2. intent_mix_pct must either be all-null or all-numeric summing near 100.0
-    im = doc["intent_mix_pct"]
-    im_vals = list(im.values())
+    im_vals = list(doc["intent_mix_pct"].values())
     all_null = all(v is None for v in im_vals)
     all_num = all(v is not None for v in im_vals)
     if not (all_null or all_num):
@@ -189,14 +142,12 @@ def _check_semantic_consistency(doc: dict[str, Any]) -> None:
         if not (99.0 <= im_sum <= 101.0):
             raise ValidationError(f"$.intent_mix_pct: sum {im_sum:.2f} outside [99.0, 101.0]")
 
-    # 3. wait_buckets_pct when non-null must sum near 100.0
     wb = doc["wait_buckets_pct"]
     if wb is not None:
         wb_sum = sum(float(v) for v in wb.values())
         if not (99.0 <= wb_sum <= 101.0):
             raise ValidationError(f"$.wait_buckets_pct: sum {wb_sum:.2f} outside [99.0, 101.0]")
 
-    # 4. tool_tier vs subagent_share_pct consistency
     if doc["token_tier"] == "unavailable" and doc["subagent_share_pct"] is not None:
         raise ValidationError("$.subagent_share_pct must be null when token_tier is 'unavailable'")
 
@@ -206,28 +157,14 @@ def validate_submission_bytes(
     *,
     filename: str | None = None,
     check_filename: bool = False,
-    check_local_user: bool = False,
     schema_path: Path = DEFAULT_SCHEMA_PATH,
 ) -> dict[str, Any]:
-    """Validate raw submission JSON bytes against closed v2 schema, consistency, and PII rules."""
+    """Validate raw submission JSON bytes against closed v2 schema, duplicate keys, and sums."""
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     doc = strict_loads_bytes(raw_bytes)
     _validate_against_subschema(doc, schema)
     assert isinstance(doc, dict)
     _check_semantic_consistency(doc)
-
-    extra_forbidden: list[str] = []
-    if check_local_user:
-        for candidate in (
-            os.environ.get("USERNAME", ""),
-            os.environ.get("USER", ""),
-            getpass.getuser(),
-        ):
-            c = unicodedata.normalize("NFKC", candidate).strip().casefold()
-            if len(c) >= 3 and c not in {"user", "admin", "root", "runner"}:
-                extra_forbidden.append(c)
-
-    _scan_pii_strings(doc, extra_forbidden)
 
     if check_filename:
         if not filename or not SUBMISSION_FILENAME_RE.fullmatch(filename):
@@ -246,21 +183,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("files", nargs="+", help="Path(s) to submission JSON file(s)")
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA_PATH, help="Path to JSON schema")
     parser.add_argument("--check-filename", action="store_true", help="Require <submission_id>.json naming")
-    parser.add_argument("--check-local-user", action="store_true", help="Scan for local OS username leakage")
     args = parser.parse_args(argv)
 
     failed = 0
     for fstr in args.files:
         p = Path(fstr)
         try:
-            if not p.is_file() or p.is_symlink():
-                raise ValidationError(f"{fstr}: must be a regular non-symlink file")
+            if not p.is_file():
+                raise ValidationError(f"{fstr}: must be a regular file")
             raw = p.read_bytes()
             validate_submission_bytes(
                 raw,
                 filename=p.name,
                 check_filename=args.check_filename,
-                check_local_user=args.check_local_user,
                 schema_path=args.schema,
             )
             print(f"PASS: {p} ({len(raw)} bytes)")

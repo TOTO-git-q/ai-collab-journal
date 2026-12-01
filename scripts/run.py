@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     public_json = args.out_dir / "public_submission.json"
     local_json = args.out_dir / "local_journal_data.json"
 
-    rc = verify_main(["--check-local-user", str(public_json)])
+    rc = verify_main([str(public_json)])
     if rc != 0:
         return rc
 

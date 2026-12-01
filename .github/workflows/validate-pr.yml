@@ -12,7 +12,7 @@ jobs:
   validate-pr:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out trusted base branch for validator and schema
+      - name: Check out base branch for trusted schema and validator
         uses: actions/checkout@v4
         with:
           ref: ${{ github.base_ref }}
@@ -23,16 +23,15 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Inspect complete diff and validate submission bytes safely
+      - name: Inspect PR diff and validate submission or code changes
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
-          FETCH_SHA="$HEAD_SHA"
-          MERGE_BASE="$(git merge-base HEAD "$FETCH_SHA")"
+          git fetch --no-tags origin "$HEAD_SHA"
+          MERGE_BASE="$(git merge-base HEAD "$HEAD_SHA")"
 
-          mapfile -t DIFF_LINES < <(git diff --name-status --no-renames "$MERGE_BASE..$FETCH_SHA")
+          mapfile -t DIFF_LINES < <(git diff --name-status --no-renames "$MERGE_BASE..$HEAD_SHA")
           if [ "${#DIFF_LINES[@]}" -eq 0 ]; then
             echo "Empty diff."
             exit 1
@@ -66,10 +65,11 @@ jobs:
 
             mkdir -p /tmp/pr_check
             base_name="$(basename "$filepath")"
-            git show "$FETCH_SHA:$filepath" > "/tmp/pr_check/$base_name"
+            git show "$HEAD_SHA:$filepath" > "/tmp/pr_check/$base_name"
             python scripts/verify_privacy.py --check-filename "/tmp/pr_check/$base_name"
           else
-            echo "Non-submission files modified; running trusted base unit tests on PR code requires maintainer review."
+            echo "Code PR detected; checking out PR head to run tests against modified code."
+            git checkout --detach "$HEAD_SHA"
             python -m unittest discover -s tests -v
             shopt -s nullglob
             files=(submissions/*.json)

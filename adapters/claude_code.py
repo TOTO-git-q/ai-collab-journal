@@ -54,20 +54,6 @@ def _extract_user_content(content: Any) -> tuple[str, bool, bool]:
     return joined, has_image, tool_only
 
 
-def _extract_assistant_text(content: Any) -> str:
-    if isinstance(content, str):
-        return content
-    if not isinstance(content, list):
-        return ""
-    out: list[str] = []
-    for block in content:
-        if isinstance(block, dict) and block.get("type") == "text":
-            t = block.get("text")
-            if isinstance(t, str) and t.strip():
-                out.append(t)
-    return "\n".join(out)
-
-
 def scan_claude_code(
     root: Path | None = None,
     *,
@@ -179,10 +165,10 @@ def scan_claude_code(
                     elif rec_type == "assistant":
                         diag.has_assistant_timestamps = diag.has_assistant_timestamps or (dt is not None)
                         raw_model = msg.get("model") if isinstance(msg, dict) else None
-                        model = sanitize_local_model_name(str(raw_model) if raw_model else None)
-                        if model == "<synthetic>":
+                        if str(raw_model or "").strip() == "<synthetic>":
                             diag.skipped_unsupported += 1
                             continue
+                        model = sanitize_local_model_name(str(raw_model) if raw_model else None)
                         usage = msg.get("usage") if isinstance(msg.get("usage"), dict) else {}
                         tok_in = int(usage.get("input_tokens") or 0)
                         tok_out = int(usage.get("output_tokens") or 0)
@@ -194,7 +180,6 @@ def scan_claude_code(
                             saw_token_usage = True
 
                         req_id = str(row.get("requestId") or "")
-                        asst_text = _extract_assistant_text(msg.get("content"))
                         usage_key = f"{req_id}|{uuid_str}" if (req_id or uuid_str) else ""
 
                         if row_sub:
@@ -219,7 +204,7 @@ def scan_claude_code(
                                 tool="claude_code",
                                 ts=dt,
                                 role="assistant",
-                                text=asst_text,
+                                text="",
                                 session_id=sess_id,
                                 event_id=uuid_str or None,
                                 model=model,

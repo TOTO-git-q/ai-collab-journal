@@ -308,17 +308,16 @@ def parse_ts(raw: Any, report_tz: tzinfo) -> datetime | None:
 
 
 def is_safe_regular_file(path: Path, root: Path | None = None) -> bool:
-    if path.is_symlink():
-        return False
     try:
-        st = path.stat(follow_symlinks=False)
+        resolved = path.resolve(strict=True)
+        st = resolved.stat()
     except OSError:
         return False
     if not stat.S_ISREG(st.st_mode):
         return False
     if root is not None:
         try:
-            path.resolve(strict=True).relative_to(root.resolve(strict=True))
+            resolved.relative_to(root.resolve(strict=True))
         except Exception:
             return False
     return True
